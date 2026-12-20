@@ -55,4 +55,25 @@ const YouTube = {
   },
 };
 
+YouTube.playlist = async function (listId, onPage) {
+  const key = this.key();
+  if (!key) throw new Error('Para importar una playlist de YouTube añade tu clave de YouTube Data API en Ajustes.');
+  const out = []; let pageToken = '';
+  do {
+    const u = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+    Object.entries({ part: 'snippet', maxResults: 50, playlistId: listId, key, pageToken }).forEach(([k, v]) => v && u.searchParams.set(k, v));
+    const j = await (await fetch(u)).json();
+    if (j.error) throw new Error('YouTube: ' + j.error.message);
+    for (const i of j.items) {
+      const s = i.snippet, id = s.resourceId?.videoId;
+      if (!id || /^(Private|Deleted) video$/.test(s.title)) continue;
+      out.push({ id: 'yt:' + id, source: 'youtube', title: s.title, artist: (s.videoOwnerChannelTitle || '').replace(/ - Topic$/, ''),
+        art: s.thumbnails?.high?.url || s.thumbnails?.default?.url || '', duration: 0, videoId: id });
+    }
+    onPage?.(out.length, j.pageInfo?.totalResults);
+    pageToken = j.nextPageToken;
+  } while (pageToken && out.length < 1000);
+  return out;
+};
+
 const Sources = { audius: Audius, youtube: YouTube };

@@ -179,6 +179,8 @@ async function render() {
     const l = st.lists[+view.slice(5)]; if (!l) return go('home');
     shown = l.tracks;
     v.innerHTML = `<h3>${esc(l.name)}</h3><p>${shown.length ? '<button id="playAll">▶ Reproducir</button> ' : ''}<button id="delList" class="ghost">Borrar playlist</button></p>${rows(shown)}`;
+  } else if (window.Views?.[view]) {
+    window.Views[view](v);
   } else if (view === 'settings') {
     v.innerHTML = `<h3>Ajustes</h3>
       <div class="box" style="width:auto;max-width:560px">
@@ -237,6 +239,7 @@ function toast(msg) {
   document.body.append(t); setTimeout(() => t.remove(), 2500);
 }
 
+window.App = { st, persist, go, render, esc, fmt, toast, renderLists, playList };
 if (cur()) showNow();
 render();
 }
