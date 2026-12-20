@@ -31,9 +31,21 @@ Abre http://localhost:8000. (Usa un servidor local: el reproductor de YouTube no
 - Copia de seguridad: descarga y restaura todas tus playlists en un .json
 - Controles del sistema / pantalla de bloqueo (Media Session) y atajos: Espacio, Shift+←/→
 
+## Activar la búsqueda de YouTube para todos (una sola vez)
+1. Entra en https://console.cloud.google.com y crea un proyecto (p. ej. «s0nar»).
+2. *APIs y servicios → Biblioteca* → busca **YouTube Data API v3** → **Habilitar**.
+3. *APIs y servicios → Credenciales → Crear credenciales → Clave de API*.
+4. Edita la clave: en *Restricciones de aplicaciones* elige **Sitios web** y añade `https://ilargiapp.github.io/*`; en *Restricciones de API* elige solo **YouTube Data API v3**. Guarda.
+5. Pega la clave en `config.js` (`youtubeKey: 'AIza…'`) y súbelo.
+
+Con la restricción, la clave solo funciona desde tu web aunque sea visible en el código. El cupo gratuito es de unas 100 búsquedas al día para todos los usuarios juntos (las repetidas se guardan 7 días en cada navegador y no gastan). Si se queda corto, Google permite pedir más cupo gratis desde la consola.
+
+Sin clave, pegar un enlace de un vídeo de YouTube en el buscador lo reproduce igualmente.
+
 ## Archivos
 - `index.html` — estructura · `styles.css` — diseño · `app.js` — lógica del reproductor
 - `import.js` — importación de playlists (lectores de CSV/M3U/XSPF/TXT y búsqueda de coincidencias)
+- `config.js` — clave de YouTube integrada (opcional)
 - `sources.js` — fuentes de música; para añadir otra (p. ej. Jamendo), crea un objeto con `search(q)` que devuelva `{id, source, title, artist, art, duration, streamUrl}` y regístralo en `Sources`.
 
 ## Legalidad

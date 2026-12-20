@@ -26,6 +26,10 @@ window.onYouTubeIframeAPIReady = () => {
       onStateChange: e => {
         if (e.data === YT.PlayerState.ENDED) next(true);
         setPlaying(e.data === YT.PlayerState.PLAYING);
+        const t = cur(), d = yt.getVideoData?.();
+        if (e.data === YT.PlayerState.PLAYING && t?.title === 'Vídeo de YouTube' && d?.title) {
+          t.title = d.title; t.artist = (d.author || '').replace(/ - Topic$/, ''); persist(); showNow(); if (st.view === 'queue') render();
+        }
       },
       onError: () => { toast('Este vídeo no se puede reproducir incrustado, saltando…'); next(true); },
     },
@@ -184,9 +188,10 @@ async function render() {
   } else if (view === 'settings') {
     v.innerHTML = `<h3>Ajustes</h3>
       <div class="box" style="width:auto;max-width:560px">
-        <label>Clave de YouTube Data API v3 (opcional)<input id="ytKey" type="password" value="${esc(YouTube.key())}" placeholder="AIza…"></label>
-        <p class="empty">Gratis en console.cloud.google.com → APIs → YouTube Data API v3 → Credenciales. Se guarda solo en este navegador. Los vídeos se reproducen con el reproductor oficial de YouTube.</p>
+        ${CONFIG.youtubeKey ? `<p><b>YouTube está activado.</b> Puedes buscar en YouTube sin hacer nada más.</p><details><summary class="empty">Usar mi propia clave</summary>` : `<p><b>Búsqueda en YouTube</b>: sin clave puedes reproducir pegando el enlace de un vídeo en el buscador. Para buscar, añade una clave gratuita de YouTube Data API v3 (console.cloud.google.com).</p>`}
+        <label>Clave de YouTube Data API v3<input id="ytKey" type="password" value="${esc(localStorage.getItem('ytKey') || '')}" placeholder="AIza…"></label>
         <div class="row"><button id="saveKey">Guardar</button></div>
+        ${CONFIG.youtubeKey ? '</details>' : ''}
       </div>
       <p class="empty">Audius no necesita clave: millones de canciones completas, gratis y legales.</p>`;
   }
@@ -216,6 +221,8 @@ $('#newList').onclick = () => ask('Nombre de la nueva playlist', '<input id="lis
 $('#searchForm').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('#q').value.trim(); if (!q) return;
+  const link = YouTube.fromUrl(q);
+  if (link) { $('#q').value = ''; return playList([link], 0); }
   st.lastQ = q; st.results = []; st.view = 'search';
   $('#view').innerHTML = '<p class="empty">Buscando…</p>';
   try { st.results = await Sources[$('#source').value].search(q); render(); }

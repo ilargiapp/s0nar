@@ -129,7 +129,7 @@ function view(v) {
         <input id="impFile" type="file" accept=".csv,.tsv,.m3u,.m3u8,.xspf,.txt,.json"></label>
       <div class="row2">
         <label>Buscar las canciones en
-          <select id="impSrc"><option value="audius">Audius (sin límite)</option><option value="youtube" ${ytKey ? '' : 'disabled'}>YouTube${ytKey ? ' (~90 al día)' : ' (falta clave)'}</option></select></label>
+          <select id="impSrc"><option value="audius">Audius (sin límite)</option><option value="youtube" ${ytKey ? '' : 'disabled'}>YouTube${ytKey ? '' : ' (no activado)'}</option></select></label>
         <button id="impGo">Analizar</button>
       </div>
       ${imp.msg ? `<p class="notice">${esc(imp.msg)}</p>` : ''}
@@ -146,7 +146,7 @@ function view(v) {
   </div>
   <div class="prog"><i style="width:${n ? imp.done / n * 100 : 0}%"></i></div>
   <p class="empty">${imp.running ? `Buscando ${imp.done} de ${n}…` : `${imp.items.filter(i => i.conf === 'ok').length} encontradas · ${imp.items.filter(i => i.conf === 'dudosa').length} dudosas (revísalas) · ${imp.items.filter(i => i.conf === 'no').length} sin encontrar`}</p>
-  ${!imp.running && imp.src === 'audius' && imp.items.filter(i => i.conf !== 'ok').length > imp.items.length / 3 ? `<p class="notice">Audius es música independiente: de artistas comerciales suele tener solo remixes. ${YouTube.key() ? '<button id="impRetryYT" class="ghost outline">Buscar las que faltan en YouTube</button>' : 'Con una clave de YouTube (en Ajustes) encontrarás casi todo.'}</p>` : ''}
+  ${!imp.running && imp.src === 'audius' && imp.items.filter(i => i.conf !== 'ok').length > imp.items.length / 3 ? `<p class="notice">Audius es música independiente: de artistas comerciales suele tener solo remixes. ${YouTube.key() ? '<button id="impRetryYT" class="ghost outline">Buscar las que faltan en YouTube</button>' : 'Con la búsqueda de YouTube activada (en Ajustes) encontrarás casi todo.'}</p>` : ''}
   <div class="rows improws">${imp.items.map((it, i) => `
     <label class="r ${it.conf || ''}">
       <input type="checkbox" data-use="${i}" ${it.use ? 'checked' : ''} ${it.match ? '' : 'disabled'} aria-label="Incluir">

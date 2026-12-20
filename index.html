@@ -28,7 +28,7 @@
 
 <main id="main">
   <form id="searchForm">
-    <input id="q" type="search" placeholder="Busca canciones, artistas, géneros…" autocomplete="off">
+    <input id="q" type="search" placeholder="Busca canciones o pega un enlace de YouTube…" autocomplete="off">
     <select id="source">
       <option value="audius">Audius</option>
       <option value="youtube">YouTube</option>
@@ -58,6 +58,7 @@
 
 <div id="dialog" hidden><div class="box"><p id="dlgText"></p><div id="dlgBody"></div><div class="row"><button id="dlgCancel" class="ghost">Cancelar</button><button id="dlgOk">Aceptar</button></div></div></div>
 <audio id="audio" preload="none"></audio>
+<script src="config.js"></script>
 <script src="sources.js"></script>
 <script src="import.js"></script>
 <script src="app.js"></script>

@@ -31,19 +31,26 @@ const Audius = {
 };
 
 const YouTube = {
-  key() { return localStorage.getItem('ytKey') || ''; },
+  key() { return localStorage.getItem('ytKey') || (typeof CONFIG !== 'undefined' && CONFIG.youtubeKey) || ''; },
+  // Enlace de vídeo de YouTube → pista reproducible sin clave
+  fromUrl(s) {
+    const m = String(s).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
+    return m && { id: 'yt:' + m[1], source: 'youtube', title: 'Vídeo de YouTube', artist: '', art: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`, duration: 0, videoId: m[1] };
+  },
   async search(q) {
+    const link = this.fromUrl(q); if (link) return [link];
+    const ck = 'ytq:' + q.toLowerCase().trim();
+    try { const c = JSON.parse(localStorage.getItem(ck)); if (c && Date.now() - c.t < 7 * 864e5) return c.r; } catch {}
     const key = this.key();
-    if (!key) throw new Error('Añade tu clave de YouTube Data API en Ajustes para buscar en YouTube.');
+    if (!key) throw new Error('La búsqueda en YouTube no está activada. Puedes pegar el enlace de un vídeo de YouTube para reproducirlo.');
     const u = new URL('https://www.googleapis.com/youtube/v3/search');
     Object.entries({ part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: 25, q, key })
       .forEach(([k, v]) => u.searchParams.set(k, v));
-    const r = await fetch(u);
-    const j = await r.json();
-    if (j.error) throw new Error('YouTube: ' + j.error.message);
+    const j = await (await fetch(u)).json();
+    if (j.error) throw new Error(/quota/i.test(j.error.message) ? 'Se ha agotado el cupo diario de búsquedas en YouTube. Vuelve mañana, o busca en Audius.' : 'YouTube: ' + j.error.message);
     const txt = document.createElement('textarea');
     const dec = s => (txt.innerHTML = s, txt.value);
-    return j.items.map(i => ({
+    const r = j.items.map(i => ({
       id: 'yt:' + i.id.videoId,
       source: 'youtube',
       title: dec(i.snippet.title),
@@ -52,6 +59,8 @@ const YouTube = {
       duration: 0,
       videoId: i.id.videoId,
     }));
+    try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r })); } catch {}
+    return r;
   },
 };
 
