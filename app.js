@@ -43,7 +43,7 @@ function loadYT() {
 // Copia los datos reales de una pista a todas sus apariciones (playlists, me gusta)
 function syncMeta(t) {
   for (const list of [st.likes, ...st.lists.map(l => l.tracks)])
-    for (const x of list) if (x.id === t.id && x !== t) Object.assign(x, { title: t.title, artist: t.artist, art: t.art, duration: t.duration });
+    for (const x of list) if (x.id === t.id && x !== t) Object.assign(x, { title: t.title, artist: t.artist, art: t.art, duration: t.duration, ...(t.scApi && { scApi: t.scApi, kind: t.kind }) });
 }
 /* SoundCloud (reproductor oficial incrustado) */
 let sc = null, scReady = false, scPos = 0, scDur = 0, scPlayAt = 0, scFinishAt = 0;
@@ -55,13 +55,23 @@ function loadSC(cb) {
   s.addEventListener('error', () => toast('No se pudo cargar el reproductor de SoundCloud'), { once: true });
 }
 const scOpts = '&auto_play=true&visual=true&show_comments=false&show_teaser=false&hide_related=true';
-function scPlay(t) {
+async function scPlay(t) {
   scPos = 0; scDur = 0;
+  if (!t.scApi) {
+    $('#title').textContent = 'Abriendo SoundCloud…';
+    await SoundCloud.enrich(t);
+    if (cur() !== t) return; // el usuario ya cambió de canción
+    if (t.resolved) { syncMeta(t); persist(); showNow(); if (st.view === 'queue') render(); }
+    else if (!/\/\/soundcloud\.com\//.test(t.scUrl)) { scReady && sc.pause(); showNow(); setPlaying(false); return toast('No pude abrir ese enlace corto. Ábrelo en el navegador y pega la dirección completa (soundcloud.com/…).'); }
+  }
+  const url = t.scApi || t.scUrl;
+  const started = Date.now();
+  setTimeout(() => { if (cur() === t && scPlayAt < started) toast('Si no empieza, pulsa ▶ en el reproductor de SoundCloud.'); }, 7000);
   loadSC(() => {
-    if (sc) return sc.load(t.scUrl, { auto_play: true, visual: true, show_comments: false, hide_related: true, callback: () => sc.setVolume(+$('#volume').value) });
+    if (sc) return sc.load(url, { auto_play: true, visual: true, show_comments: false, hide_related: true, callback: () => sc.setVolume(+$('#volume').value) });
     const f = document.createElement('iframe');
     f.allow = 'autoplay; encrypted-media'; f.title = 'Reproductor de SoundCloud';
-    f.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(t.scUrl) + scOpts;
+    f.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url) + scOpts;
     $('#scBox').append(f);
     sc = SC.Widget(f);
     const E = SC.Widget.Events;
@@ -289,7 +299,6 @@ $('#searchForm').addEventListener('submit', async e => {
   const link = fromAnyUrl(q);
   if (link) {
     $('#q').value = '';
-    if (link.source === 'soundcloud') SoundCloud.enrich(link).then(() => { persist(); showNow(); render(); });
     return playList([link], 0);
   }
   st.lastQ = q; st.results = []; st.view = 'search';

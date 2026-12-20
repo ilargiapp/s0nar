@@ -94,23 +94,34 @@ const SoundCloud = {
     const url = m[0].replace(/\/\/(www\.|m\.)soundcloud/, '//soundcloud').replace(/[?#].*$/, '').replace(/\/$/, '');
     const path = url.split('soundcloud.com/')[1] || '';
     const parts = path.split('/');
-    const kind = /\/sets\//.test(url) ? 'set' : (/soundcloud\.com\//.test(url) && (parts.length === 1 || /^(tracks|likes|popular-tracks|reposts)$/.test(parts[1]))) ? 'perfil' : 'pista';
+    const short = !/\/\/soundcloud\.com\//.test(url); // on.soundcloud.com / snd.sc: no se sabe qué es hasta resolverlo
+    const kind = short ? 'pista' : /\/sets\//.test(url) ? 'set' : (parts.length === 1 || /^(tracks|likes|popular-tracks|reposts|albums|sets)$/.test(parts[1])) ? 'perfil' : 'pista';
     const nice = w => (w || '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     return {
       id: 'sc:' + url, source: 'soundcloud', kind, scUrl: url,
-      title: kind === 'pista' ? nice(parts[1]) || 'Pista de SoundCloud' : kind === 'set' ? 'Playlist: ' + nice(parts[2]) : 'Perfil: ' + nice(parts[0]),
-      artist: nice(parts[0]), art: '', duration: 0,
+      title: short ? 'SoundCloud' : kind === 'pista' ? nice(parts[1]) || 'Pista de SoundCloud' : kind === 'set' ? 'Playlist: ' + nice(parts[2]) : 'Perfil: ' + nice(parts[0]),
+      artist: short ? '' : nice(parts[0]), art: '', duration: 0,
     };
   },
-  // Rellena título, artista y portada con el oEmbed público de SoundCloud (si el navegador lo permite).
+  // Pregunta a SoundCloud (oEmbed público) por la dirección oficial que entiende su reproductor
+  // (api.soundcloud.com/playlists/…, /tracks/…, /users/…), además de título, artista y portada.
+  // Sirve también para los enlaces cortos que da el botón Compartir del móvil.
   async enrich(t) {
     try {
-      const j = await (await fetch('https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(t.scUrl))).json();
+      const r = await fetch('https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(t.scUrl));
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      const src = (j.html || '').match(/[?&]url=([^&"]+)/);
+      if (src) {
+        t.scApi = decodeURIComponent(src[1]);
+        t.kind = /\/playlists\//.test(t.scApi) ? 'set' : /\/users\//.test(t.scApi) ? 'perfil' : 'pista';
+      }
       const [title, by] = (j.title || '').split(/ by (?=[^]*$)/);
       if (title) t.title = (t.kind === 'set' ? 'Playlist: ' : t.kind === 'perfil' ? 'Perfil: ' : '') + title;
       t.artist = j.author_name || by || t.artist;
       t.art = j.thumbnail_url || t.art;
-    } catch {}
+      t.resolved = true;
+    } catch { t.resolved = false; }
     return t;
   },
 };
