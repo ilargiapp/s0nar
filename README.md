@@ -5,6 +5,7 @@ App web (funciona en PC y móvil, instalable como PWA) con acceso a millones de 
 | Fuente | Catálogo | Necesita clave | Cómo suena |
 |---|---|---|---|
 | **Audius** | Millones de pistas completas (electrónica, hip-hop, lo-fi, pop independiente…) | No | Audio directo |
+| **SoundCloud** | Cualquier canción, playlist o perfil público (pegando su enlace) | No | Reproductor oficial incrustado |
 | **YouTube** | Prácticamente toda la música publicada | Sí, gratis (YouTube Data API v3) | Reproductor oficial incrustado |
 
 **En línea:** https://ilargiapp.github.io/s0nar/
@@ -25,6 +26,7 @@ Abre http://localhost:8000. (Usa un servidor local: el reproductor de YouTube no
   - Spotify → exporta a CSV con exportify.app
   - Apple Music, Deezer, Tidal, Amazon → exporta a CSV/TXT con tunemymusic.com
   - YouTube / YouTube Music → pega el enlace de la playlist (requiere clave de YouTube)
+  - SoundCloud → pega los enlaces (uno por línea), o el de una playlist o perfil
   - iTunes, VLC, Winamp → archivos M3U, M3U8 o XSPF
   - Cualquier lista pegada como texto: «Artista - Canción» por línea
   - Cada canción se busca en Audius (o YouTube) y se marca como encontrada, dudosa o no encontrada para revisarla antes de guardar
@@ -49,4 +51,4 @@ Sin clave, pegar un enlace de un vídeo de YouTube en el buscador lo reproduce i
 - `sources.js` — fuentes de música; para añadir otra (p. ej. Jamendo), crea un objeto con `search(q)` que devuelva `{id, source, title, artist, art, duration, streamUrl}` y regístralo en `Sources`.
 
 ## Legalidad
-No se descarga ni se extrae audio de YouTube ni SoundCloud (lo prohíben sus términos). Audius ofrece su API para esto, y YouTube se reproduce con su reproductor oficial, que debe permanecer visible.
+No se descarga ni se extrae audio de YouTube ni SoundCloud (lo prohíben sus términos). Ambos se reproducen con sus reproductores oficiales incrustados, que permanecen visibles. SoundCloud no da acceso a su API a apps nuevas, por eso no se puede buscar dentro de SoundCloud: solo reproducir enlaces. Audius ofrece su API para esto, y YouTube se reproduce con su reproductor oficial, que debe permanecer visible.

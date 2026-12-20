@@ -112,6 +112,7 @@ const HELP = [
   ['Spotify', 'Abre <a href="https://exportify.app" target="_blank" rel="noopener">exportify.app</a>, inicia sesión y exporta la playlist a CSV. Súbelo aquí.'],
   ['Apple Music, Deezer, Tidal, Amazon', 'En <a href="https://www.tunemymusic.com" target="_blank" rel="noopener">tunemymusic.com</a> elige tu app como origen y «Exportar a archivo» (CSV o TXT).'],
   ['YouTube y YouTube Music', 'Pega el enlace de la playlist (debe ser pública u oculta). Necesita tu clave de YouTube en Ajustes.'],
+  ['SoundCloud', 'Pega los enlaces de las canciones, uno por línea, o el enlace de una playlist o perfil. Se reproducen con el reproductor oficial de SoundCloud.'],
   ['iTunes, VLC, Winamp…', 'Exporta la lista como M3U, M3U8 o XSPF y súbela.'],
   ['Cualquier otra', 'Copia los títulos y pégalos, uno por línea: «Artista - Canción».'],
 ];
@@ -124,7 +125,7 @@ function view(v) {
   <div class="imp">
     <div class="box">
       <label>Pega un enlace de YouTube o una lista de canciones
-        <textarea id="impText" rows="7" placeholder="https://www.youtube.com/playlist?list=…\n\no una canción por línea:\nRosalía - Despechá\nDaft Punk - One More Time"></textarea></label>
+        <textarea id="impText" rows="7" placeholder="Enlace de playlist de YouTube, o enlaces de SoundCloud / YouTube (uno por línea)\n\no una canción por línea:\nRosalía - Despechá\nDaft Punk - One More Time"></textarea></label>
       <label>O sube un archivo (CSV, M3U, M3U8, XSPF, TXT, JSON)
         <input id="impFile" type="file" accept=".csv,.tsv,.m3u,.m3u8,.xspf,.txt,.json"></label>
       <div class="row2">
@@ -186,10 +187,23 @@ async function analyze() {
       imp.items = tracks.map(t => ({ title: t.title, artist: t.artist, match: t, conf: 'ok', use: true }));
       return App.go('import');
     }
-    if (!file && /open\.spotify\.com|music\.apple\.com|deezer\.com|tidal\.com|soundcloud\.com/.test(text))
+    if (!file && /open\.spotify\.com|music\.apple\.com|deezer\.com|tidal\.com/.test(text))
       throw new Error('Ese servicio no deja leer playlists desde otra web. Mira «Cómo sacar tu playlist de…» para exportarla a un archivo.');
     if (file) { parsed = parseFile(file.name, await file.text()); imp.name = file.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' '); }
-    else if (text) { parsed = { items: parseText(text) }; imp.name = 'Importada'; }
+    else if (text) {
+      // Enlaces directos (SoundCloud, vídeos de YouTube) no necesitan búsqueda
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const links = lines.map(fromAnyUrl);
+      if (links.some(Boolean)) {
+        imp.name = links.every(l => l?.source === 'soundcloud') ? 'De SoundCloud' : 'Importada';
+        imp.items = lines.map((l, i) => links[i] ? { title: l, artist: '', match: links[i], conf: 'ok', use: true } : { ...splitLine(l) });
+        App.go('import');
+        await Promise.all(imp.items.filter(i => i.match?.source === 'soundcloud').map(i => SoundCloud.enrich(i.match)));
+        if (imp.items.some(i => !i.match)) return runMatch(source, imp.items.filter(i => !i.match));
+        return App.go('import');
+      }
+      parsed = { items: parseText(text) }; imp.name = 'Importada';
+    }
     else throw new Error('Pega una lista o elige un archivo.');
     if (parsed.backup) return restore(parsed.backup);
     if (!parsed.items.length) throw new Error('No he encontrado canciones en eso.');

@@ -28,7 +28,7 @@ window.onYouTubeIframeAPIReady = () => {
         setPlaying(e.data === YT.PlayerState.PLAYING);
         const t = cur(), d = yt.getVideoData?.();
         if (e.data === YT.PlayerState.PLAYING && t?.title === 'Vídeo de YouTube' && d?.title) {
-          t.title = d.title; t.artist = (d.author || '').replace(/ - Topic$/, ''); persist(); showNow(); if (st.view === 'queue') render();
+          t.title = d.title; t.artist = (d.author || '').replace(/ - Topic$/, ''); syncMeta(t); persist(); showNow(); if (st.view === 'queue') render();
         }
       },
       onError: () => { toast('Este vídeo no se puede reproducir incrustado, saltando…'); next(true); },
@@ -40,14 +40,72 @@ function loadYT() {
   const s = document.createElement('script'); s.id = 'ytapi'; s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
 }
 
+// Copia los datos reales de una pista a todas sus apariciones (playlists, me gusta)
+function syncMeta(t) {
+  for (const list of [st.likes, ...st.lists.map(l => l.tracks)])
+    for (const x of list) if (x.id === t.id && x !== t) Object.assign(x, { title: t.title, artist: t.artist, art: t.art, duration: t.duration });
+}
+/* SoundCloud (reproductor oficial incrustado) */
+let sc = null, scReady = false, scPos = 0, scDur = 0, scPlayAt = 0, scFinishAt = 0;
+function loadSC(cb) {
+  if (window.SC?.Widget) return cb();
+  let s = document.getElementById('scapi');
+  if (!s) { s = document.createElement('script'); s.id = 'scapi'; s.src = 'https://w.soundcloud.com/player/api.js'; document.head.append(s); }
+  s.addEventListener('load', cb, { once: true });
+  s.addEventListener('error', () => toast('No se pudo cargar el reproductor de SoundCloud'), { once: true });
+}
+const scOpts = '&auto_play=true&visual=true&show_comments=false&show_teaser=false&hide_related=true';
+function scPlay(t) {
+  scPos = 0; scDur = 0;
+  loadSC(() => {
+    if (sc) return sc.load(t.scUrl, { auto_play: true, visual: true, show_comments: false, hide_related: true, callback: () => sc.setVolume(+$('#volume').value) });
+    const f = document.createElement('iframe');
+    f.allow = 'autoplay; encrypted-media'; f.title = 'Reproductor de SoundCloud';
+    f.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(t.scUrl) + scOpts;
+    $('#scBox').append(f);
+    sc = SC.Widget(f);
+    const E = SC.Widget.Events;
+    sc.bind(E.READY, () => { scReady = true; sc.setVolume(+$('#volume').value); });
+    sc.bind(E.PLAY, () => {
+      scPlayAt = Date.now(); setPlaying(true);
+      sc.getDuration(d => { scDur = d / 1000; tick(); });
+      sc.getCurrentSound(s => s && showSound(s));
+    });
+    sc.bind(E.PAUSE, () => setPlaying(false));
+    sc.bind(E.PLAY_PROGRESS, e => { scPos = e.currentPosition / 1000; tick(); });
+    sc.bind(E.FINISH, () => {
+      scFinishAt = Date.now();
+      if (cur()?.kind === 'pista') return next(true);
+      // En playlists y perfiles el reproductor avanza solo; si no sigue sonando, era la última.
+      setTimeout(() => { if (scPlayAt < scFinishAt) next(true); }, 2500);
+    });
+    sc.bind(E.ERROR, () => { toast('No se pudo reproducir en SoundCloud (¿es privada o no existe?), saltando…'); next(true); });
+  });
+}
+// Muestra la canción que suena en SoundCloud; en pistas sueltas guarda los datos reales.
+function showSound(s) {
+  const t = cur(); if (!t || t.source !== 'soundcloud') return;
+  const art = (s.artwork_url || s.user?.avatar_url || '').replace('-large', '-t500x500');
+  if (t.kind === 'pista') {
+    t.title = s.title || t.title; t.artist = s.user?.username || t.artist; t.art = art || t.art; t.duration = (s.duration || 0) / 1000;
+    syncMeta(t); persist(); showNow(); if (st.view === 'queue') render();
+  } else {
+    $('#title').textContent = s.title || t.title;
+    $('#artist').textContent = (s.user?.username || '') + ' · ' + t.title;
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title || '', artist: s.user?.username || '', artwork: art ? [{ src: art, sizes: '500x500' }] : [] });
+  }
+}
+
 const cur = () => st.queue[st.idx];
 function playIndex(i) {
   if (i < 0 || i >= st.queue.length) return;
   st.idx = i; persist();
   const t = cur();
-  audio.pause(); if (ytReady) yt.stopVideo();
+  audio.pause(); if (ytReady) yt.stopVideo(); if (scReady && t.source !== 'soundcloud') sc.pause();
   document.body.classList.toggle('yt', t.source === 'youtube');
-  if (t.source === 'youtube') {
+  document.body.classList.toggle('sc', t.source === 'soundcloud');
+  if (t.source === 'soundcloud') scPlay(t);
+  else if (t.source === 'youtube') {
     loadYT();
     const go = () => ytReady ? yt.loadVideoById(t.videoId) : setTimeout(go, 200);
     go();
@@ -60,11 +118,15 @@ function playIndex(i) {
 function toggle() {
   const t = cur(); if (!t) return st.results.length && playList(st.results, 0);
   if (t.source === 'youtube') st.playing ? yt.pauseVideo() : yt.playVideo();
+  else if (t.source === 'soundcloud') sc ? sc.toggle() : playIndex(st.idx);
   else if (!audio.src) playIndex(st.idx);
   else audio.paused ? audio.play() : audio.pause();
 }
 function next(auto) {
   if (!st.queue.length) return;
+  const t = cur();
+  if (!auto && t?.source === 'soundcloud' && t.kind !== 'pista' && scReady) // dentro de una playlist de SoundCloud
+    return sc.getCurrentSoundIndex(i => sc.getSounds(all => i < all.length - 1 ? sc.next() : next(true)));
   if (auto && st.repeat) return playIndex(st.idx);
   let i = st.shuffle ? Math.floor(Math.random() * st.queue.length) : st.idx + 1;
   if (i >= st.queue.length) { if (auto) return setPlaying(false); i = 0; }
@@ -72,11 +134,14 @@ function next(auto) {
 }
 function prev() {
   if (position() > 3) return seekTo(0);
+  const t = cur();
+  if (t?.source === 'soundcloud' && t.kind !== 'pista' && scReady) return sc.getCurrentSoundIndex(i => i > 0 ? sc.prev() : playIndex(Math.max(0, st.idx - 1)));
   playIndex(Math.max(0, st.idx - 1));
 }
-const position = () => cur()?.source === 'youtube' ? (ytReady ? yt.getCurrentTime() : 0) : audio.currentTime;
-const duration = () => cur()?.source === 'youtube' ? (ytReady ? yt.getDuration() : 0) : (audio.duration || cur()?.duration || 0);
-function seekTo(s) { cur()?.source === 'youtube' ? yt.seekTo(s, true) : (audio.currentTime = s); }
+const src = () => cur()?.source;
+const position = () => src() === 'youtube' ? (ytReady ? yt.getCurrentTime() : 0) : src() === 'soundcloud' ? scPos : audio.currentTime;
+const duration = () => src() === 'youtube' ? (ytReady ? yt.getDuration() : 0) : src() === 'soundcloud' ? scDur : (audio.duration || cur()?.duration || 0);
+function seekTo(s) { src() === 'youtube' ? yt.seekTo(s, true) : src() === 'soundcloud' ? sc?.seekTo(s * 1000) : (audio.currentTime = s); }
 function setPlaying(p) {
   st.playing = p; $('#play').textContent = p ? '⏸' : '▶';
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
@@ -112,7 +177,7 @@ audio.addEventListener('error', () => {
 let dragging = false;
 $('#pos').addEventListener('input', () => { dragging = true; $('#cur').textContent = fmt($('#pos').value / 1000 * duration()); });
 $('#pos').addEventListener('change', () => { seekTo($('#pos').value / 1000 * duration()); dragging = false; });
-$('#volume').addEventListener('input', e => { audio.volume = e.target.value / 100; ytReady && yt.setVolume(+e.target.value); save('vol', +e.target.value); });
+$('#volume').addEventListener('input', e => { audio.volume = e.target.value / 100; ytReady && yt.setVolume(+e.target.value); scReady && sc.setVolume(+e.target.value); save('vol', +e.target.value); });
 $('#volume').value = load('vol', 80); audio.volume = $('#volume').value / 100;
 $('#play').onclick = toggle; $('#next').onclick = () => next(); $('#prev').onclick = prev;
 $('#shuffle').onclick = e => { st.shuffle = !st.shuffle; e.target.classList.toggle('on', st.shuffle); };
@@ -152,7 +217,7 @@ function trackMenu(t) {
 /* ---------- vistas ---------- */
 const cards = list => list.length ? `<div class="grid">${list.map((t, i) => `
   <div class="card" data-i="${i}">
-    <img src="${esc(t.art)}" alt="" loading="lazy"><span class="src">${t.source === 'youtube' ? 'YouTube' : 'Audius'}</span>
+    <img src="${esc(t.art)}" alt="" loading="lazy"><span class="src">${{ youtube: 'YouTube', soundcloud: 'SoundCloud' }[t.source] || 'Audius'}</span>
     <button class="more" data-more="${i}" title="Más">⋯</button>
     <b>${esc(t.title)}</b><span>${esc(t.artist)}</span>
   </div>`).join('')}</div>` : '<p class="empty">No hay nada aquí todavía.</p>';
@@ -221,8 +286,12 @@ $('#newList').onclick = () => ask('Nombre de la nueva playlist', '<input id="lis
 $('#searchForm').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('#q').value.trim(); if (!q) return;
-  const link = YouTube.fromUrl(q);
-  if (link) { $('#q').value = ''; return playList([link], 0); }
+  const link = fromAnyUrl(q);
+  if (link) {
+    $('#q').value = '';
+    if (link.source === 'soundcloud') SoundCloud.enrich(link).then(() => { persist(); showNow(); render(); });
+    return playList([link], 0);
+  }
   st.lastQ = q; st.results = []; st.view = 'search';
   $('#view').innerHTML = '<p class="empty">Buscando…</p>';
   try { st.results = await Sources[$('#source').value].search(q); render(); }

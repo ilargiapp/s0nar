@@ -38,7 +38,9 @@ h3{font-size:24px;margin:20px 0 12px}
 #art{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2))}
 #ytBox{display:none;aspect-ratio:16/9;border-radius:14px;overflow:hidden}
 #ytBox iframe{width:100%;height:100%}
-body.yt #ytBox{display:block}body.yt #art{display:none}
+body.yt #ytBox{display:block}body.yt #art,body.sc #art{display:none}
+#scBox{display:none;aspect-ratio:1;border-radius:14px;overflow:hidden}#scBox iframe{width:100%;height:100%;border:0}
+body.sc #scBox{display:block}
 #meta b{display:block;font-size:20px;line-height:1.2}#meta span{color:var(--mute)}
 #bar{grid-area:bar;display:grid;grid-template-columns:auto 1fr auto;gap:24px;align-items:center;padding:12px 24px;background:#0a0a0e;border-top:1px solid var(--soft)}
 .ctrl{display:flex;gap:4px;align-items:center}
@@ -60,7 +62,7 @@ body.yt #ytBox{display:block}body.yt #art{display:none}
  #lists{display:contents}#lists button,#newList{width:auto;color:var(--acc)}
 
  nav{display:flex;flex-wrap:wrap}nav button{width:auto}
- #now{flex-direction:row;align-items:center;padding:10px}#art{width:56px}body.yt #ytBox{width:160px}
+ #now{flex-direction:row;align-items:center;padding:10px}#art{width:56px}body.yt #ytBox{width:160px}body.sc #scBox{width:120px;flex:none}
  #bar{grid-template-columns:1fr;gap:8px;position:sticky;bottom:0}.ctrl{justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

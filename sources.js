@@ -85,4 +85,36 @@ YouTube.playlist = async function (listId, onPage) {
   return out;
 };
 
-const Sources = { audius: Audius, youtube: YouTube };
+// SoundCloud: sin API pública para apps nuevas. Se usa su reproductor oficial incrustado
+// (Widget API), que reproduce cualquier enlace público: canción, playlist (set) o perfil.
+const SoundCloud = {
+  fromUrl(s) {
+    const m = String(s).match(/https?:\/\/(?:(?:www\.|m\.)?soundcloud\.com|on\.soundcloud\.com|snd\.sc)\/[^\s"'<>]+/i);
+    if (!m) return null;
+    const url = m[0].replace(/\/\/(www\.|m\.)soundcloud/, '//soundcloud').replace(/[?#].*$/, '').replace(/\/$/, '');
+    const path = url.split('soundcloud.com/')[1] || '';
+    const parts = path.split('/');
+    const kind = /\/sets\//.test(url) ? 'set' : (/soundcloud\.com\//.test(url) && (parts.length === 1 || /^(tracks|likes|popular-tracks|reposts)$/.test(parts[1]))) ? 'perfil' : 'pista';
+    const nice = w => (w || '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    return {
+      id: 'sc:' + url, source: 'soundcloud', kind, scUrl: url,
+      title: kind === 'pista' ? nice(parts[1]) || 'Pista de SoundCloud' : kind === 'set' ? 'Playlist: ' + nice(parts[2]) : 'Perfil: ' + nice(parts[0]),
+      artist: nice(parts[0]), art: '', duration: 0,
+    };
+  },
+  // Rellena título, artista y portada con el oEmbed público de SoundCloud (si el navegador lo permite).
+  async enrich(t) {
+    try {
+      const j = await (await fetch('https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(t.scUrl))).json();
+      const [title, by] = (j.title || '').split(/ by (?=[^]*$)/);
+      if (title) t.title = (t.kind === 'set' ? 'Playlist: ' : t.kind === 'perfil' ? 'Perfil: ' : '') + title;
+      t.artist = j.author_name || by || t.artist;
+      t.art = j.thumbnail_url || t.art;
+    } catch {}
+    return t;
+  },
+};
+
+const fromAnyUrl = s => YouTube.fromUrl(s) || SoundCloud.fromUrl(s);
+
+const Sources = { audius: Audius, youtube: YouTube, soundcloud: SoundCloud };
