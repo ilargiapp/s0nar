@@ -89,3 +89,5 @@ button:disabled{opacity:.4;cursor:default}
 @media(max-width:900px){.imp{grid-template-columns:1fr}}
 .rows img{background:linear-gradient(135deg,#ff4f7b55,#7c5cff55)}
 @media(max-width:900px){#toast{bottom:auto;top:16px}}
+.improws em{font-style:normal;font-size:12px;color:#ffc145;background:#ffc14522;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.notice button{margin-left:8px}

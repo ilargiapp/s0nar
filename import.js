@@ -77,17 +77,30 @@ function sim(want, got) {
   const a = norm(want), b = new Set(norm(got));
   return a.length ? a.filter(w => b.has(w)).length / a.length : 0;
 }
+const VERSION = /\b(remix|rmx|flip|edit|bootleg|cover|mashup|vip|dub|rework|refix|remake|slowed|sped up|nightcore|8d|karaoke|tribute|tributo|instrumental|acoustic|acustic[oa]|live|en vivo|mix)\b/i;
+// Devuelve {s: puntuación 0-1, why: motivo si es dudosa}
 function score(item, t) {
-  const ts = sim(item.title, t.title + ' ' + t.artist);
-  if (!item.artist) return ts;
-  return 0.65 * ts + 0.35 * sim(item.artist, t.artist + ' ' + t.title);
+  const ts = sim(item.title, t.title + ' ' + (item.artist ? '' : t.artist));
+  if (ts < 0.5) return { s: ts * 0.6 };
+  let s = ts, why = '';
+  if (item.artist) {
+    const up = sim(item.artist, t.artist), inTitle = sim(item.artist, t.title);
+    s = 0.6 * ts + 0.4 * Math.max(up, inTitle * 0.75);
+    if (up < 0.5 && inTitle >= 0.5) why = 'subida por ' + t.artist;
+    if (up < 0.5 && inTitle < 0.5) { s = Math.min(s, 0.45); why = 'otro artista'; }
+  }
+  const extra = (t.title.match(VERSION) || [])[0];
+  if (extra && !VERSION.test(item.title)) { s = Math.min(s, 0.5); why = extra.toLowerCase() + (why ? ', ' + why : ''); }
+  return { s, why };
 }
 async function matchOne(item, source) {
   const q = [item.artist, item.title].filter(Boolean).join(' ').replace(/\(.*?\)|\[.*?\]/g, ' ').trim();
   const found = await Sources[source].search(q);
-  let best = null, bs = 0;
-  for (const t of found.slice(0, 10)) { const s = score(item, t); if (s > bs) { bs = s; best = t; } }
-  item.match = bs >= 0.3 ? best : null;
+  let best = null, bs = 0, why = '';
+  for (const t of found.slice(0, 15)) { const r = score(item, t); if (r.s > bs) { bs = r.s; best = t; why = r.why; } }
+  if (item.sc != null && bs <= item.sc) return; // en un reintento, conserva la mejor
+  item.sc = bs;
+  item.match = bs >= 0.3 ? best : null; item.why = bs < 0.75 ? why : '';
   item.conf = bs >= 0.6 ? 'ok' : bs >= 0.3 ? 'dudosa' : 'no';
   item.use = item.conf === 'ok';
 }
@@ -133,19 +146,20 @@ function view(v) {
   </div>
   <div class="prog"><i style="width:${n ? imp.done / n * 100 : 0}%"></i></div>
   <p class="empty">${imp.running ? `Buscando ${imp.done} de ${n}…` : `${imp.items.filter(i => i.conf === 'ok').length} encontradas · ${imp.items.filter(i => i.conf === 'dudosa').length} dudosas (revísalas) · ${imp.items.filter(i => i.conf === 'no').length} sin encontrar`}</p>
+  ${!imp.running && imp.src === 'audius' && imp.items.filter(i => i.conf !== 'ok').length > imp.items.length / 3 ? `<p class="notice">Audius es música independiente: de artistas comerciales suele tener solo remixes. ${YouTube.key() ? '<button id="impRetryYT" class="ghost outline">Buscar las que faltan en YouTube</button>' : 'Con una clave de YouTube (en Ajustes) encontrarás casi todo.'}</p>` : ''}
   <div class="rows improws">${imp.items.map((it, i) => `
     <label class="r ${it.conf || ''}">
       <input type="checkbox" data-use="${i}" ${it.use ? 'checked' : ''} ${it.match ? '' : 'disabled'} aria-label="Incluir">
       <div><span>${esc([it.artist, it.title].filter(Boolean).join(' - '))}</span><br>
-        ${it.match ? `<b>${esc(it.match.title)}</b> <span>· ${esc(it.match.artist)}</span>` : `<span>${it.conf ? 'No encontrada' : '…'}</span>`}</div>
+        ${it.match ? `<b>${esc(it.match.title)}</b> <span>· ${esc(it.match.artist)}</span>${it.why && it.conf === 'dudosa' ? ` <em>${esc(it.why)}</em>` : ''}` : `<span>${it.conf ? 'No encontrada' : '…'}</span>`}</div>
       ${it.match ? `<img src="${esc(it.match.art)}" alt="" loading="lazy">` : '<span></span>'}
       <span class="tag">${{ ok: '✓', dudosa: '¿?', no: '✕' }[it.conf] || ''}</span>
     </label>`).join('')}</div>` : ''}`;
 }
 
-async function runMatch(source) {
-  imp.running = true; imp.stop = false; imp.done = 0; App.go('import');
-  const todo = imp.items.slice(); const workers = source === 'youtube' ? 2 : 4;
+async function runMatch(source, only) {
+  imp.src = source; imp.running = true; imp.stop = false; imp.done = only ? imp.items.length - only.length : 0; App.go('import');
+  const todo = only || imp.items.slice(); const workers = source === 'youtube' ? 2 : 4;
   let last = 0;
   await Promise.all(Array.from({ length: workers }, async () => {
     while (todo.length && !imp.stop) {
@@ -217,6 +231,7 @@ document.addEventListener('click', e => {
   if (id === 'impSave') save();
   if (id === 'impReset') { imp.items = []; App.go('import'); }
   if (id === 'impBackup') backup();
+  if (id === 'impRetryYT') runMatch('youtube', imp.items.filter(i => i.conf !== 'ok'));
 });
 document.addEventListener('change', e => {
   const u = e.target.dataset?.use; if (u !== undefined) { imp.items[u].use = e.target.checked; const ok = imp.items.filter(i => i.use).length; const b = $('#impSave'); if (b) { b.textContent = `Guardar ${ok} canciones`; b.disabled = !ok; } }
