@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>s0nar — reproductor de música</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f0f14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside id="side">
+  <h1>s0nar</h1>
+  <nav>
+    <button data-view="home" class="on">Inicio</button>
+    <button data-view="search">Buscar</button>
+    <button data-view="likes">Me gusta</button>
+    <button data-view="queue">Cola</button>
+    <button data-view="settings">Ajustes</button>
+  </nav>
+  <h2>Playlists</h2>
+  <div id="lists"></div>
+  <button id="newList" class="ghost">+ Nueva playlist</button>
+</aside>
+
+<main id="main">
+  <form id="searchForm">
+    <input id="q" type="search" placeholder="Busca canciones, artistas, géneros…" autocomplete="off">
+    <select id="source">
+      <option value="audius">Audius</option>
+      <option value="youtube">YouTube</option>
+    </select>
+    <button>Buscar</button>
+  </form>
+  <section id="view"></section>
+</main>
+
+<section id="now">
+  <div id="ytBox"><div id="yt"></div></div>
+  <img id="art" alt="">
+  <div id="meta"><b id="title">Nada sonando</b><span id="artist"></span></div>
+</section>
+
+<footer id="bar">
+  <div class="ctrl">
+    <button id="shuffle" title="Aleatorio">⤮</button>
+    <button id="prev" title="Anterior">⏮</button>
+    <button id="play" class="big" title="Reproducir">▶</button>
+    <button id="next" title="Siguiente">⏭</button>
+    <button id="repeat" title="Repetir">↻</button>
+  </div>
+  <div class="seek"><span id="cur">0:00</span><input id="pos" type="range" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
+  <div class="vol"><button id="like" title="Me gusta">♡</button><input id="volume" type="range" min="0" max="100" value="80"></div>
+</footer>
+
+<div id="dialog" hidden><div class="box"><p id="dlgText"></p><div id="dlgBody"></div><div class="row"><button id="dlgCancel" class="ghost">Cancelar</button><button id="dlgOk">Aceptar</button></div></div></div>
+<audio id="audio" preload="none"></audio>
+<script src="sources.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

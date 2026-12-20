@@ -1,0 +1,242 @@
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = s => isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const GENRES = ['All', 'Electronic', 'Hip-Hop/Rap', 'Pop', 'Rock', 'Lo-Fi', 'House', 'Latin', 'R&B/Soul', 'Jazz', 'Classical', 'Ambient', 'Reggae', 'Techno', 'Alternative'];
+
+const st = {
+  queue: load('queue', []), idx: load('idx', -1),
+  likes: load('likes', []), lists: load('lists', []),
+  shuffle: false, repeat: false, playing: false,
+  results: [], view: 'home', genre: 'All',
+};
+const persist = () => { save('queue', st.queue); save('idx', st.idx); save('likes', st.likes); save('lists', st.lists); };
+
+/* ---------- reproducción ---------- */
+const audio = $('#audio');
+let yt = null, ytReady = false, ytTimer = null;
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player('yt', {
+    playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => { ytReady = true; yt.setVolume(+$('#volume').value); },
+      onStateChange: e => {
+        if (e.data === YT.PlayerState.ENDED) next(true);
+        setPlaying(e.data === YT.PlayerState.PLAYING);
+      },
+      onError: () => { toast('Este vídeo no se puede reproducir incrustado, saltando…'); next(true); },
+    },
+  });
+};
+function loadYT() {
+  if (document.getElementById('ytapi')) return;
+  const s = document.createElement('script'); s.id = 'ytapi'; s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
+}
+
+const cur = () => st.queue[st.idx];
+function playIndex(i) {
+  if (i < 0 || i >= st.queue.length) return;
+  st.idx = i; persist();
+  const t = cur();
+  audio.pause(); if (ytReady) yt.stopVideo();
+  document.body.classList.toggle('yt', t.source === 'youtube');
+  if (t.source === 'youtube') {
+    loadYT();
+    const go = () => ytReady ? yt.loadVideoById(t.videoId) : setTimeout(go, 200);
+    go();
+  } else {
+    audio.src = t.streamUrl;
+    audio.play().catch(() => setPlaying(false));
+  }
+  showNow(); render();
+}
+function toggle() {
+  const t = cur(); if (!t) return st.results.length && playList(st.results, 0);
+  if (t.source === 'youtube') st.playing ? yt.pauseVideo() : yt.playVideo();
+  else if (!audio.src) playIndex(st.idx);
+  else audio.paused ? audio.play() : audio.pause();
+}
+function next(auto) {
+  if (!st.queue.length) return;
+  if (auto && st.repeat) return playIndex(st.idx);
+  let i = st.shuffle ? Math.floor(Math.random() * st.queue.length) : st.idx + 1;
+  if (i >= st.queue.length) { if (auto) return setPlaying(false); i = 0; }
+  playIndex(i);
+}
+function prev() {
+  if (position() > 3) return seekTo(0);
+  playIndex(Math.max(0, st.idx - 1));
+}
+const position = () => cur()?.source === 'youtube' ? (ytReady ? yt.getCurrentTime() : 0) : audio.currentTime;
+const duration = () => cur()?.source === 'youtube' ? (ytReady ? yt.getDuration() : 0) : (audio.duration || cur()?.duration || 0);
+function seekTo(s) { cur()?.source === 'youtube' ? yt.seekTo(s, true) : (audio.currentTime = s); }
+function setPlaying(p) {
+  st.playing = p; $('#play').textContent = p ? '⏸' : '▶';
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
+  clearInterval(ytTimer); if (p && cur()?.source === 'youtube') ytTimer = setInterval(tick, 500);
+}
+function tick() {
+  const d = duration(), p = position();
+  $('#cur').textContent = fmt(p); $('#dur').textContent = fmt(d);
+  if (!dragging) $('#pos').value = d ? p / d * 1000 : 0;
+}
+function showNow() {
+  const t = cur(); if (!t) return;
+  $('#title').textContent = t.title; $('#artist').textContent = t.artist;
+  $('#art').src = t.art || ''; document.title = `${t.title} · s0nar`;
+  $('#like').classList.toggle('on', isLiked(t)); $('#like').textContent = isLiked(t) ? '♥' : '♡';
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: t.art ? [{ src: t.art, sizes: '480x480' }] : [] });
+}
+function playList(list, i) { st.queue = list.slice(); playIndex(i); }
+function enqueue(t) { st.queue.push(t); persist(); toast('Añadida a la cola'); if (st.view === 'queue') render(); }
+
+audio.addEventListener('play', () => setPlaying(true));
+audio.addEventListener('pause', () => setPlaying(false));
+audio.addEventListener('ended', () => next(true));
+audio.addEventListener('timeupdate', tick);
+let fails = 0;
+audio.addEventListener('playing', () => fails = 0);
+audio.addEventListener('error', () => {
+  if (!audio.src) return;
+  if (++fails >= 3) { fails = 0; setPlaying(false); return toast('Varias pistas fallaron seguidas. ¿Hay conexión?'); }
+  toast('No se pudo cargar la pista, saltando…'); next(true);
+});
+
+let dragging = false;
+$('#pos').addEventListener('input', () => { dragging = true; $('#cur').textContent = fmt($('#pos').value / 1000 * duration()); });
+$('#pos').addEventListener('change', () => { seekTo($('#pos').value / 1000 * duration()); dragging = false; });
+$('#volume').addEventListener('input', e => { audio.volume = e.target.value / 100; ytReady && yt.setVolume(+e.target.value); save('vol', +e.target.value); });
+$('#volume').value = load('vol', 80); audio.volume = $('#volume').value / 100;
+$('#play').onclick = toggle; $('#next').onclick = () => next(); $('#prev').onclick = prev;
+$('#shuffle').onclick = e => { st.shuffle = !st.shuffle; e.target.classList.toggle('on', st.shuffle); };
+$('#repeat').onclick = e => { st.repeat = !st.repeat; e.target.classList.toggle('on', st.repeat); };
+$('#like').onclick = () => cur() && toggleLike(cur());
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', toggle); navigator.mediaSession.setActionHandler('pause', toggle);
+  navigator.mediaSession.setActionHandler('nexttrack', () => next()); navigator.mediaSession.setActionHandler('previoustrack', prev);
+}
+addEventListener('keydown', e => {
+  if (e.target.matches('input,select,textarea')) return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  if (e.code === 'ArrowRight' && e.shiftKey) next();
+  if (e.code === 'ArrowLeft' && e.shiftKey) prev();
+});
+
+/* ---------- biblioteca ---------- */
+const isLiked = t => st.likes.some(x => x.id === t.id);
+function toggleLike(t) {
+  st.likes = isLiked(t) ? st.likes.filter(x => x.id !== t.id) : [t, ...st.likes];
+  persist(); showNow(); if (st.view === 'likes') render();
+}
+function trackMenu(t) {
+  ask('Añadir «' + t.title + '»', `
+    <button data-a="queue">Añadir a la cola</button>
+    <button data-a="like">${isLiked(t) ? 'Quitar de' : 'Añadir a'} Me gusta</button>
+    ${st.lists.map((l, i) => `<button class="ghost" data-a="list" data-i="${i}">→ ${esc(l.name)}</button>`).join('')}`, null);
+  $('#dlgBody').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a === 'queue') enqueue(t);
+    if (b.dataset.a === 'like') toggleLike(t);
+    if (b.dataset.a === 'list') { st.lists[b.dataset.i].tracks.push(t); persist(); toast('Añadida a ' + st.lists[b.dataset.i].name); }
+    closeDlg();
+  };
+}
+
+/* ---------- vistas ---------- */
+const cards = list => list.length ? `<div class="grid">${list.map((t, i) => `
+  <div class="card" data-i="${i}">
+    <img src="${esc(t.art)}" alt="" loading="lazy"><span class="src">${t.source === 'youtube' ? 'YouTube' : 'Audius'}</span>
+    <button class="more" data-more="${i}" title="Más">⋯</button>
+    <b>${esc(t.title)}</b><span>${esc(t.artist)}</span>
+  </div>`).join('')}</div>` : '<p class="empty">No hay nada aquí todavía.</p>';
+const rows = (list, mark) => list.length ? `<div class="rows">${list.map((t, i) => `
+  <div class="r ${mark && i === st.idx ? 'cur' : ''}" data-i="${i}">
+    <img src="${esc(t.art)}" alt="" loading="lazy"><div><b>${esc(t.title)}</b><br><span>${esc(t.artist)}</span></div>
+    <span>${fmt(t.duration)}</span><button class="ghost" data-more="${i}">⋯</button>
+  </div>`).join('')}</div>` : '<p class="empty">No hay nada aquí todavía.</p>';
+
+let shown = [];
+async function render() {
+  const v = $('#view'); const view = st.view;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  if (view === 'home') {
+    v.innerHTML = `<h3>Tendencias de la semana</h3><div class="chips">${GENRES.map(g => `<button data-g="${esc(g)}" class="${g === st.genre ? 'on' : ''}">${g === 'All' ? 'Todo' : esc(g)}</button>`).join('')}</div><h3></h3><div id="list"><p class="empty">Cargando…</p></div>`;
+    try {
+      shown = await Audius.trending(st.genre === 'All' ? '' : st.genre);
+      if (st.view === 'home') $('#list').innerHTML = cards(shown);
+    } catch (e) { $('#list').innerHTML = `<p class="notice">${esc(e.message)}</p>`; }
+  } else if (view === 'search') {
+    shown = st.results;
+    v.innerHTML = `<h3>${st.lastQ ? 'Resultados para «' + esc(st.lastQ) + '»' : 'Busca algo arriba'}</h3>${st.results.length ? `<p><button id="playAll">▶ Reproducir todo</button></p>` : ''}${cards(shown)}`;
+  } else if (view === 'likes') {
+    shown = st.likes; v.innerHTML = `<h3>Me gusta</h3>${shown.length ? '<p><button id="playAll">▶ Reproducir</button></p>' : ''}${rows(shown)}`;
+  } else if (view === 'queue') {
+    shown = st.queue; v.innerHTML = `<h3>Cola de reproducción</h3>${shown.length ? '<p><button id="clearQ" class="ghost">Vaciar cola</button></p>' : ''}${rows(shown, true)}`;
+  } else if (view.startsWith('list:')) {
+    const l = st.lists[+view.slice(5)]; if (!l) return go('home');
+    shown = l.tracks;
+    v.innerHTML = `<h3>${esc(l.name)}</h3><p>${shown.length ? '<button id="playAll">▶ Reproducir</button> ' : ''}<button id="delList" class="ghost">Borrar playlist</button></p>${rows(shown)}`;
+  } else if (view === 'settings') {
+    v.innerHTML = `<h3>Ajustes</h3>
+      <div class="box" style="width:auto;max-width:560px">
+        <label>Clave de YouTube Data API v3 (opcional)<input id="ytKey" type="password" value="${esc(YouTube.key())}" placeholder="AIza…"></label>
+        <p class="empty">Gratis en console.cloud.google.com → APIs → YouTube Data API v3 → Credenciales. Se guarda solo en este navegador. Los vídeos se reproducen con el reproductor oficial de YouTube.</p>
+        <div class="row"><button id="saveKey">Guardar</button></div>
+      </div>
+      <p class="empty">Audius no necesita clave: millones de canciones completas, gratis y legales.</p>`;
+  }
+  renderLists();
+}
+function renderLists() {
+  $('#lists').innerHTML = st.lists.map((l, i) => `<button data-list="${i}">${esc(l.name)} <span class="empty">${l.tracks.length}</span></button>`).join('');
+}
+function go(view) { st.view = view; render(); $('#main').scrollTop = 0; }
+
+$('#view').addEventListener('click', e => {
+  const g = e.target.closest('[data-g]'); if (g) { st.genre = g.dataset.g; return render(); }
+  const m = e.target.closest('[data-more]'); if (m) return trackMenu(shown[+m.dataset.more]);
+  const it = e.target.closest('[data-i]');
+  if (it) return st.view === 'queue' ? playIndex(+it.dataset.i) : playList(shown, +it.dataset.i);
+  if (e.target.id === 'playAll') playList(shown, 0);
+  if (e.target.id === 'clearQ') { st.queue = []; st.idx = -1; persist(); render(); }
+  if (e.target.id === 'delList') ask('¿Borrar esta playlist?', '', () => { st.lists.splice(+st.view.slice(5), 1); persist(); go('home'); });
+  if (e.target.id === 'saveKey') { localStorage.setItem('ytKey', $('#ytKey').value.trim()); toast('Clave guardada'); }
+});
+document.querySelector('nav').onclick = e => e.target.dataset.view && go(e.target.dataset.view);
+$('#lists').onclick = e => { const b = e.target.closest('[data-list]'); b && go('list:' + b.dataset.list); };
+$('#newList').onclick = () => ask('Nombre de la nueva playlist', '<input id="listName" placeholder="Mi playlist">', () => {
+  const n = $('#listName').value.trim(); if (n) { st.lists.push({ name: n, tracks: [] }); persist(); renderLists(); }
+});
+
+$('#searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#q').value.trim(); if (!q) return;
+  st.lastQ = q; st.results = []; st.view = 'search';
+  $('#view').innerHTML = '<p class="empty">Buscando…</p>';
+  try { st.results = await Sources[$('#source').value].search(q); render(); }
+  catch (err) { $('#view').innerHTML = `<p class="notice">${esc(err.message)}</p>`; }
+});
+
+/* ---------- diálogo y avisos ---------- */
+let okFn = null;
+function ask(text, body, ok) {
+  $('#dlgText').textContent = text; $('#dlgBody').innerHTML = body; $('#dlgBody').onclick = null;
+  okFn = ok; $('#dlgOk').hidden = !ok; $('#dialog').hidden = false;
+  $('#dlgBody input')?.focus();
+}
+function closeDlg() { $('#dialog').hidden = true; okFn = null; }
+$('#dlgCancel').onclick = closeDlg;
+$('#dlgOk').onclick = () => { okFn?.(); closeDlg(); };
+$('#dialog').addEventListener('keydown', e => { if (e.key === 'Enter' && okFn) $('#dlgOk').click(); if (e.key === 'Escape') closeDlg(); });
+function toast(msg) {
+  $('#toast')?.remove();
+  const t = document.createElement('div'); t.id = 'toast'; t.textContent = msg;
+  document.body.append(t); setTimeout(() => t.remove(), 2500);
+}
+
+if (cur()) showNow();
+render();
+}
